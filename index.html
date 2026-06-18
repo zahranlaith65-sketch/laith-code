@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fade & Co. — Barbershop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ===== Header ===== -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#home" class="logo">
+        <span class="logo-mark">✂</span>
+        <span class="logo-text">FADE&nbsp;&amp;&nbsp;CO.</span>
+      </a>
+      <nav class="nav">
+        <a href="#services">Services</a>
+        <a href="#team">Barbers</a>
+        <a href="#book">Book</a>
+        <a href="#bookings" class="nav-bookings">My Bookings <span id="navBookingCount" class="badge" hidden>0</span></a>
+      </nav>
+      <a href="#book" class="btn btn-primary header-cta">Book Now</a>
+    </div>
+  </header>
+
+  <!-- ===== Hero ===== -->
+  <section id="home" class="hero">
+    <div class="container hero-inner">
+      <p class="eyebrow">Est. 2014 · Walk-ins &amp; Appointments</p>
+      <h1>Sharp cuts.<br />Classic service.</h1>
+      <p class="hero-sub">Master barbers, hot-towel shaves, and a fresh fade every time. Book your chair in under a minute.</p>
+      <div class="hero-actions">
+        <a href="#book" class="btn btn-primary">Book an Appointment</a>
+        <a href="#services" class="btn btn-ghost">View Services</a>
+      </div>
+      <div class="hero-meta">
+        <div><strong>4.9★</strong><span>1,200+ reviews</span></div>
+        <div><strong>Mon–Sat</strong><span>9am – 7pm</span></div>
+        <div><strong>Downtown</strong><span>112 Main St.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Services ===== -->
+  <section id="services" class="section">
+    <div class="container">
+      <div class="section-head">
+        <h2>Services</h2>
+        <p>Choose your cut. All prices include consultation and styling.</p>
+      </div>
+      <div id="serviceGrid" class="service-grid"><!-- rendered by JS --></div>
+    </div>
+  </section>
+
+  <!-- ===== Team ===== -->
+  <section id="team" class="section section-alt">
+    <div class="container">
+      <div class="section-head">
+        <h2>Meet the Barbers</h2>
+        <p>Pick your preferred barber, or let us match you with the next available chair.</p>
+      </div>
+      <div id="teamGrid" class="team-grid"><!-- rendered by JS --></div>
+    </div>
+  </section>
+
+  <!-- ===== Booking ===== -->
+  <section id="book" class="section">
+    <div class="container">
+      <div class="section-head">
+        <h2>Book Your Chair</h2>
+        <p>Four quick steps. We'll hold your spot the moment you confirm.</p>
+      </div>
+
+      <form id="bookingForm" class="booking">
+        <!-- Step 1: Service -->
+        <fieldset class="book-step">
+          <legend><span class="step-num">1</span> Pick a service</legend>
+          <div id="bookServices" class="choice-grid"><!-- rendered by JS --></div>
+        </fieldset>
+
+        <!-- Step 2: Barber -->
+        <fieldset class="book-step">
+          <legend><span class="step-num">2</span> Pick a barber</legend>
+          <div id="bookBarbers" class="choice-grid"><!-- rendered by JS --></div>
+        </fieldset>
+
+        <!-- Step 3: Date & time -->
+        <fieldset class="book-step">
+          <legend><span class="step-num">3</span> Pick a date &amp; time</legend>
+          <div class="datetime">
+            <label class="field">
+              <span>Date</span>
+              <input type="date" id="bookDate" required />
+            </label>
+            <div class="slots">
+              <span class="slots-label">Available times</span>
+              <div id="timeSlots" class="slot-grid"><p class="muted">Select a date to see open slots.</p></div>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Step 4: Your details -->
+        <fieldset class="book-step">
+          <legend><span class="step-num">4</span> Your details</legend>
+          <div class="fields-row">
+            <label class="field">
+              <span>Full name</span>
+              <input type="text" id="custName" placeholder="Laith Zahran" required />
+            </label>
+            <label class="field">
+              <span>Phone</span>
+              <input type="tel" id="custPhone" placeholder="(555) 123-4567" required />
+            </label>
+          </div>
+          <label class="field">
+            <span>Notes (optional)</span>
+            <input type="text" id="custNotes" placeholder="e.g. skin fade, leave length on top" />
+          </label>
+        </fieldset>
+
+        <div class="book-summary" id="bookSummary" hidden></div>
+
+        <button type="submit" class="btn btn-primary btn-block">Confirm Booking</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ===== My Bookings ===== -->
+  <section id="bookings" class="section section-alt">
+    <div class="container">
+      <div class="section-head">
+        <h2>My Bookings</h2>
+        <p>Your upcoming and past appointments, saved on this device.</p>
+      </div>
+      <div id="bookingList" class="booking-list"><!-- rendered by JS --></div>
+    </div>
+  </section>
+
+  <!-- ===== Footer ===== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <span class="logo-text">FADE &amp; CO.</span>
+        <p class="muted">112 Main St, Downtown · (555) 010-2030</p>
+      </div>
+      <p class="muted">Mon–Sat 9am–7pm · Sun closed</p>
+    </div>
+  </footer>
+
+  <!-- ===== Confirmation toast ===== -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

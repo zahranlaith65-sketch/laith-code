@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Homework Helper — explain any question for parents</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ===== Header ===== -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="logo">
+        <span class="logo-mark">📚</span>
+        <span class="logo-text">Homework&nbsp;Helper</span>
+      </a>
+      <button id="settingsBtn" class="icon-btn" type="button" title="Settings" aria-label="Settings">⚙️</button>
+    </div>
+  </header>
+
+  <main class="container main">
+    <section class="intro">
+      <h1>Snap the question.<br />Get a simple way to help.</h1>
+      <p class="lead">Take a photo of your child's homework and get a clear, plain-English explanation — plus how to walk them through it.</p>
+    </section>
+
+    <!-- ===== Step 1: the photo ===== -->
+    <section class="card">
+      <h2 class="card-title"><span class="step">1</span> Add the question</h2>
+
+      <div id="dropZone" class="dropzone" tabindex="0" role="button" aria-label="Add a photo of the homework question">
+        <div class="dz-empty" id="dzEmpty">
+          <div class="dz-icon">🖼️</div>
+          <p class="dz-text">Drag a photo here, or use the buttons below</p>
+          <div class="dz-actions">
+            <button type="button" class="btn btn-primary" id="cameraBtn">📷 Take a photo</button>
+            <button type="button" class="btn btn-ghost" id="chooseBtn">Choose image</button>
+          </div>
+        </div>
+        <div class="dz-preview" id="dzPreview" hidden>
+          <img id="previewImg" alt="Homework preview" />
+          <button type="button" class="remove-img" id="removeImg" aria-label="Remove image">✕</button>
+        </div>
+      </div>
+
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
+      <input type="file" id="fileInput" accept="image/*" hidden />
+    </section>
+
+    <!-- ===== Step 2: the details ===== -->
+    <section class="card">
+      <h2 class="card-title"><span class="step">2</span> A little context</h2>
+
+      <label class="field-label">What grade is your child in?</label>
+      <div id="gradeChips" class="chips"><!-- rendered by JS --></div>
+
+      <label class="field-label" for="contextInput">Anything to add? <span class="muted">(optional)</span></label>
+      <textarea id="contextInput" class="textarea" rows="2"
+        placeholder="e.g. she's stuck on the second part, or we're learning long division"></textarea>
+    </section>
+
+    <!-- ===== Action ===== -->
+    <button id="explainBtn" class="btn btn-primary btn-block" type="button" disabled>
+      ✨ Explain this for me
+    </button>
+
+    <!-- ===== Result ===== -->
+    <section id="result" class="card result" hidden>
+      <div id="loading" class="loading" hidden>
+        <div class="spinner"></div>
+        <p id="loadingText">Reading the question…</p>
+      </div>
+
+      <div id="errorBox" class="error-box" hidden></div>
+
+      <article id="explanation" class="explanation"></article>
+
+      <div id="resultActions" class="result-actions" hidden>
+        <button type="button" class="btn btn-ghost" id="copyBtn">📋 Copy</button>
+        <button type="button" class="btn btn-ghost" id="newBtn">🔄 New question</button>
+      </div>
+    </section>
+
+    <p class="disclaimer">
+      Explanations are AI-generated and can occasionally be wrong — double-check anything important,
+      and use it as a guide, not a substitute for your child's teacher.
+    </p>
+  </main>
+
+  <!-- ===== Settings / API key dialog ===== -->
+  <dialog id="keyDialog" class="dialog">
+    <form method="dialog" class="dialog-inner">
+      <h2 class="dialog-title">Set up Homework Helper</h2>
+      <p class="dialog-text">
+        This app reads homework photos using Claude. You'll need a free Anthropic API key.
+        It's stored <strong>only in this browser</strong> and is sent directly to Anthropic — nowhere else.
+      </p>
+      <ol class="dialog-steps">
+        <li>Go to <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> and create an API key.</li>
+        <li>Copy it and paste it below.</li>
+      </ol>
+
+      <label class="field-label" for="keyInput">Anthropic API key</label>
+      <input type="password" id="keyInput" class="text-input" placeholder="sk-ant-..." autocomplete="off" />
+      <p id="keyHint" class="key-hint" hidden></p>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="clearKeyBtn">Remove saved key</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-ghost" id="cancelKeyBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="saveKeyBtn">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Local tooling / editor config
+.claude/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
