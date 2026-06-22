@@ -2,8 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Homework Helper — explain any question for parents</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#1f8a70" />
+  <meta name="description" content="Photograph a homework question and get a simple explanation to help your child." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Homework Helper" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -17,7 +29,10 @@
         <span class="logo-mark">📚</span>
         <span class="logo-text">Homework&nbsp;Helper</span>
       </a>
-      <button id="settingsBtn" class="icon-btn" type="button" title="Settings" aria-label="Settings">⚙️</button>
+      <div class="header-actions">
+        <button id="installBtn" class="btn btn-ghost install-btn" type="button" hidden>⬇️ Install app</button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="Settings" aria-label="Settings">⚙️</button>
+      </div>
     </div>
   </header>
 

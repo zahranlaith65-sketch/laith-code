@@ -53,6 +53,10 @@ h1, h2 { font-family: "Fraunces", Georgia, serif; font-weight: 600; line-height:
 }
 .icon-btn:hover { background: var(--surface-2); }
 
+.header-actions { display: flex; align-items: center; gap: 8px; }
+.install-btn { padding: 8px 14px; font-size: .92rem; }
+@media (max-width: 420px) { .install-btn { padding: 7px 10px; font-size: .85rem; } }
+
 /* ===== Header ===== */
 .site-header {
   position: sticky; top: 0; z-index: 20;

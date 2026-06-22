@@ -401,10 +401,46 @@ function wireEvents() {
   });
 }
 
+// ---- PWA: install prompt + service worker -------------------
+function setupPWA() {
+  const installBtn = $("#installBtn");
+  let deferredPrompt = null;
+
+  // Android / desktop Chrome & Edge fire this; we show our own button.
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.hidden = false;
+  });
+  window.addEventListener("appinstalled", () => { installBtn.hidden = true; });
+
+  installBtn.addEventListener("click", async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.hidden = true;
+    } else {
+      // iOS Safari (and others) have no install API — show the manual steps.
+      alert("To install:\n\n1. Tap the Share button\n2. Choose “Add to Home Screen”\n\nThe app icon will appear on your phone.");
+    }
+  });
+
+  // iOS gives no beforeinstallprompt — show the button (with manual steps) when not already installed.
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const installed = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  if (isIOS && !installed) installBtn.hidden = false;
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+}
+
 // ---- Init ----------------------------------------------------
 function init() {
   renderGrades();
   wireEvents();
+  setupPWA();
   if (!getKey()) openKeyDialog(); // first-run setup
 }
 
