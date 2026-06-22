@@ -8,7 +8,7 @@
   <!-- PWA -->
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#1f8a70" />
-  <meta name="description" content="Photograph a homework question and get a simple explanation to help your child." />
+  <meta name="description" content="Photograph a homework question and get a simple explanation — runs entirely on your phone, no account or key needed." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -31,7 +31,7 @@
       </a>
       <div class="header-actions">
         <button id="installBtn" class="btn btn-ghost install-btn" type="button" hidden>⬇️ Install app</button>
-        <button id="settingsBtn" class="icon-btn" type="button" title="Settings" aria-label="Settings">⚙️</button>
+        <button id="aboutBtn" class="icon-btn" type="button" title="About" aria-label="About">ℹ️</button>
       </div>
     </div>
   </header>
@@ -39,7 +39,7 @@
   <main class="container main">
     <section class="intro">
       <h1>Snap the question.<br />Get a simple way to help.</h1>
-      <p class="lead">Take a photo of your child's homework and get a clear, plain-English explanation — plus how to walk them through it.</p>
+      <p class="lead">Take a photo of your child's homework and get a plain-English explanation. The AI runs <strong>entirely on your phone</strong> — no account, no key, and your photos never leave the device.</p>
     </section>
 
     <!-- ===== Step 1: the photo ===== -->
@@ -87,6 +87,10 @@
       <div id="loading" class="loading" hidden>
         <div class="spinner"></div>
         <p id="loadingText">Reading the question…</p>
+        <div id="progressWrap" class="progress" hidden>
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <p id="progressText" class="progress-text" hidden></p>
       </div>
 
       <div id="errorBox" class="error-box" hidden></div>
@@ -100,35 +104,30 @@
     </section>
 
     <p class="disclaimer">
-      Explanations are AI-generated and can occasionally be wrong — double-check anything important,
-      and use it as a guide, not a substitute for your child's teacher.
+      The on-device AI is small, so explanations are simpler and can be wrong — especially on tricky math.
+      Use it as a helpful nudge, not a substitute for your child's teacher.
     </p>
   </main>
 
-  <!-- ===== Settings / API key dialog ===== -->
-  <dialog id="keyDialog" class="dialog">
-    <form method="dialog" class="dialog-inner">
-      <h2 class="dialog-title">Set up Homework Helper</h2>
+  <!-- ===== About / offline-mode dialog ===== -->
+  <dialog id="aboutDialog" class="dialog">
+    <div class="dialog-inner">
+      <h2 class="dialog-title">Runs on your device</h2>
       <p class="dialog-text">
-        This app reads homework photos using Claude. You'll need a free Anthropic API key.
-        It's stored <strong>only in this browser</strong> and is sent directly to Anthropic — nowhere else.
+        This app uses a small AI model that runs <strong>entirely on your phone</strong> —
+        no account, no API key, and your photos never leave the device.
       </p>
-      <ol class="dialog-steps">
-        <li>Go to <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> and create an API key.</li>
-        <li>Copy it and paste it below.</li>
-      </ol>
-
-      <label class="field-label" for="keyInput">Anthropic API key</label>
-      <input type="password" id="keyInput" class="text-input" placeholder="sk-ant-..." autocomplete="off" />
-      <p id="keyHint" class="key-hint" hidden></p>
-
+      <ul class="dialog-steps">
+        <li>The first time you tap <strong>Explain</strong>, it downloads the AI model once (a few hundred MB). After that it works offline.</li>
+        <li>It needs a recent phone with <strong>WebGPU</strong> (most phones from ~2022 on). Older devices may not run it.</li>
+        <li>The model is tiny, so answers are simpler than a cloud AI. Great for a nudge — double-check the math.</li>
+      </ul>
+      <div id="modelStatus" class="model-status">Model status: not loaded yet.</div>
       <div class="dialog-actions">
-        <button type="button" class="btn btn-ghost" id="clearKeyBtn">Remove saved key</button>
         <div class="spacer"></div>
-        <button type="button" class="btn btn-ghost" id="cancelKeyBtn">Cancel</button>
-        <button type="button" class="btn btn-primary" id="saveKeyBtn">Save</button>
+        <button type="button" class="btn btn-primary" id="closeAboutBtn">Got it</button>
       </div>
-    </form>
+    </div>
   </dialog>
 
   <script src="app.js"></script>

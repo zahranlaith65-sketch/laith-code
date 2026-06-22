@@ -1,16 +1,10 @@
 /* ============================================================
    Homework Helper — photograph a question, get a parent-friendly
-   explanation. Calls the Claude API directly from the browser
-   with the parent's own API key (kept in localStorage).
+   explanation. The AI (SmolVLM) runs ENTIRELY on the device via
+   a Web Worker (transformers.js + WebGPU). No server, no API key.
    ============================================================ */
 
-// ---- Config --------------------------------------------------
-const API_URL = "https://api.anthropic.com/v1/messages";
-const MODEL = "claude-opus-4-8";
-const KEY_STORAGE = "homeworkhelper.apikey";
 const GRADE_STORAGE = "homeworkhelper.grade";
-const MAX_IMAGE_DIM = 2000;   // longest edge, px — keeps small text legible
-const JPEG_QUALITY = 0.88;
 
 const GRADES = [
   { id: "k",    label: "Kindergarten", prompt: "Kindergarten (around age 5)" },
@@ -20,52 +14,14 @@ const GRADES = [
   { id: "9-12", label: "Grades 9–12",  prompt: "Grades 9–12 (high school)" },
 ];
 
-const SYSTEM_PROMPT = `You are a warm, friendly homework helper for PARENTS. A parent has photographed a question from their child's homework and wants help understanding it so they can guide their child — not just hand over the answer.
-
-Write in clear, plain language a busy parent can read in under a minute. Assume the parent may not remember this material. Avoid jargon; when a term is unavoidable, define it simply. Adjust the difficulty of your language to the child's grade level given by the parent.
-
-Respond in Markdown using exactly these sections (keep each short):
-
-## 📖 What it's asking
-One or two sentences restating the problem in everyday language.
-
-## 💡 The simple idea
-The one key concept needed, explained simply. Use an everyday analogy if it helps.
-
-## 👨‍👩‍👧 How to help your child
-A short numbered list of steps or guiding questions the parent can use to lead the child to the answer themselves. Do NOT give the final answer in this section.
-
-## ✅ The answer
-The correct answer, with a one-line "how to check it" so the parent can confirm their child got it right. Keep it brief.
-
-## 🌟 Tip
-One quick bit of encouragement or a common mistake to watch for.
-
-If the photo is blurry or you can't read the question, kindly say so and ask the parent to retake the photo in good light. If there are several questions in the photo, address the main one (or briefly cover each if they're short).`;
-
 // ---- State ---------------------------------------------------
-const state = { base64: null, mediaType: null, gradeId: "3-5", busy: false };
+const state = { imageUrl: null, gradeId: "3-5", busy: false, full: "" };
+let worker = null;
+const progressFiles = {}; // file -> { loaded, total }
 
 // ---- Helpers -------------------------------------------------
 const $ = (sel) => document.querySelector(sel);
-const getKey = () => localStorage.getItem(KEY_STORAGE) || "";
-
-class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
-
-// ---- API key dialog ------------------------------------------
-function openKeyDialog() {
-  $("#keyInput").value = getKey();
-  setKeyHint("");
-  $("#keyDialog").showModal();
-}
-function setKeyHint(msg, kind) {
-  const el = $("#keyHint");
-  el.hidden = !msg;
-  el.textContent = msg;
-  el.className = "key-hint" + (kind ? " " + kind : "");
-}
+const hasWebGPU = () => "gpu" in navigator;
 
 // ---- Grade chips ---------------------------------------------
 function renderGrades() {
@@ -87,13 +43,12 @@ function handleFile(file) {
   reader.readAsDataURL(file);
 }
 
-// Draw onto a canvas to downscale and re-encode as JPEG. This shrinks huge
-// phone photos (fewer tokens, faster) and normalizes the format Claude receives.
+// Downscale + re-encode to JPEG: smaller, faster, and a normalized format.
 function shrinkImage(dataUrl) {
   const img = new Image();
   img.onload = () => {
     let { width, height } = img;
-    const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(width, height));
+    const scale = Math.min(1, 1024 / Math.max(width, height)); // small model — modest size is plenty
     width = Math.round(width * scale);
     height = Math.round(height * scale);
 
@@ -105,10 +60,8 @@ function shrinkImage(dataUrl) {
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
 
-    const jpeg = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
-    state.base64 = jpeg.split(",")[1];
-    state.mediaType = "image/jpeg";
-    showPreview(jpeg);
+    state.imageUrl = canvas.toDataURL("image/jpeg", 0.9);
+    showPreview(state.imageUrl);
   };
   img.onerror = () => showError("That image format isn't supported. Try a JPG or PNG photo.");
   img.src = dataUrl;
@@ -122,8 +75,7 @@ function showPreview(src) {
 }
 
 function clearImage() {
-  state.base64 = null;
-  state.mediaType = null;
+  state.imageUrl = null;
   $("#previewImg").removeAttribute("src");
   $("#dzEmpty").hidden = false;
   $("#dzPreview").hidden = true;
@@ -144,6 +96,18 @@ function resetResult() {
   $("#errorBox").hidden = true;
   $("#explanation").innerHTML = "";
   $("#resultActions").hidden = true;
+}
+
+function setProgress(pct, label) {
+  $("#progressWrap").hidden = false;
+  $("#progressText").hidden = false;
+  $("#progressBar").style.width = Math.max(2, Math.min(100, pct)) + "%";
+  $("#progressText").textContent = label;
+}
+
+function hideProgress() {
+  $("#progressWrap").hidden = true;
+  $("#progressText").hidden = true;
 }
 
 // ---- Markdown → HTML (small, safe subset) --------------------
@@ -180,225 +144,123 @@ function renderMarkdown(md) {
   return html;
 }
 
-// ---- The Claude call (streaming) ----------------------------
-async function explain() {
-  if (state.busy) return;
-  if (!state.base64) return showError("Add a photo of the question first.");
+// ---- The on-device run --------------------------------------
+function getWorker() {
+  if (worker) return worker;
+  worker = new Worker("vlm-worker.js", { type: "module" });
+  worker.addEventListener("message", onWorkerMessage);
+  worker.addEventListener("error", (e) => {
+    onWorkerMessage({ data: { type: "error", message: e.message || "The on-device AI failed to start." } });
+  });
+  return worker;
+}
 
-  if (!getKey()) {
-    openKeyDialog();
-    setKeyHint("Add your API key to get started — it stays in this browser.", "bad");
+function onWorkerMessage(e) {
+  const msg = e.data;
+  switch (msg.type) {
+    case "downloading":
+      $("#loadingText").textContent = "Setting up the AI on your device (one-time download)…";
+      $("#modelStatus").textContent = "Model status: downloading…";
+      break;
+
+    case "progress": {
+      progressFiles[msg.file] = { loaded: msg.loaded || 0, total: msg.total || 0 };
+      let loaded = 0, total = 0;
+      for (const f of Object.values(progressFiles)) { loaded += f.loaded; total += f.total; }
+      const pct = total ? (loaded / total) * 100 : 0;
+      const mb = (n) => (n / 1024 / 1024).toFixed(0);
+      setProgress(pct, total ? `Downloading model: ${pct.toFixed(0)}%  (${mb(loaded)} / ${mb(total)} MB)` : "Downloading model…");
+      break;
+    }
+
+    case "generating":
+      hideProgress();
+      $("#loadingText").textContent = "Working it out…";
+      $("#modelStatus").textContent = "Model status: loaded ✓";
+      break;
+
+    case "token":
+      if (!$("#loading").hidden) $("#loading").hidden = true;
+      state.full += msg.text;
+      $("#explanation").innerHTML = renderMarkdown(state.full);
+      $("#result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      break;
+
+    case "done":
+      finishRun(true);
+      break;
+
+    case "error":
+      finishRun(false, msg.message);
+      break;
+  }
+}
+
+function finishRun(ok, errMessage) {
+  state.busy = false;
+  $("#explainBtn").disabled = !state.imageUrl;
+  $("#loading").hidden = true;
+  hideProgress();
+
+  if (!ok) {
+    showError(friendlyError(errMessage));
+    return;
+  }
+  if (!state.full.trim()) {
+    showError("The AI didn't produce an answer. Try a clearer, well-lit photo of just the question.");
+    return;
+  }
+  $("#resultActions").hidden = false;
+}
+
+function friendlyError(message = "") {
+  const m = message.toLowerCase();
+  if (m.includes("webgpu") || m.includes("gpu") || m.includes("adapter")) {
+    return "This phone or browser can't run the on-device AI (it needs WebGPU). Try Chrome on a newer Android phone, or Safari on a recent iPhone.";
+  }
+  if (m.includes("out of memory") || m.includes("oom") || m.includes("allocation")) {
+    return "The phone ran out of memory loading the AI. This model is heavy for some devices — close other apps and tabs and try again.";
+  }
+  if (m.includes("fetch") || m.includes("network") || m.includes("failed to load")) {
+    return "Couldn't download the AI model. Check your internet connection for the first run (it's cached after that), then try again.";
+  }
+  return "The on-device AI hit a problem: " + (message || "unknown error") + ". Please try again.";
+}
+
+function explain() {
+  if (state.busy) return;
+  if (!state.imageUrl) return showError("Add a photo of the question first.");
+
+  if (!hasWebGPU()) {
+    showError(
+      "This phone/browser can't run the on-device AI — it needs <strong>WebGPU</strong>, " +
+      "which isn't available here. It works on Chrome on most newer Android phones and on Safari on recent iPhones (iOS 18+)."
+    );
+    $("#modelStatus").textContent = "Model status: WebGPU not supported on this device.";
     return;
   }
 
   state.busy = true;
+  state.full = "";
   $("#explainBtn").disabled = true;
   resetResult();
   $("#result").hidden = false;
   $("#errorBox").hidden = true;
   $("#loading").hidden = false;
-  $("#loadingText").textContent = "Reading the question…";
+  hideProgress();
+  $("#loadingText").textContent = "Starting the on-device AI…";
   $("#result").scrollIntoView({ behavior: "smooth", block: "start" });
 
   const grade = GRADES.find((g) => g.id === state.gradeId);
   const context = $("#contextInput").value.trim();
-  const userText =
-    `The child is in ${grade.prompt}.` +
-    (context ? ` Extra context from the parent: ${context}` : "") +
-    `\n\nPlease look at the homework question in this photo and help me understand it so I can guide my child.`;
+  const prompt =
+    `This image shows a child's homework question (level: ${grade.prompt}). ` +
+    `In simple, plain words for a parent who wants to help: ` +
+    `first say what the question is asking, then explain the key idea simply, then give the answer. ` +
+    (context ? `Extra note from the parent: ${context}. ` : "") +
+    `Keep it short and clear.`;
 
-  const body = {
-    model: MODEL,
-    max_tokens: 3000,
-    stream: true,
-    thinking: { type: "adaptive" },
-    system: SYSTEM_PROMPT,
-    messages: [{
-      role: "user",
-      content: [
-        { type: "image", source: { type: "base64", media_type: state.mediaType, data: state.base64 } },
-        { type: "text", text: userText },
-      ],
-    }],
-  };
-
-  let full = "";
-  const elExp = $("#explanation");
-
-  try {
-    await streamMessage(body, {
-      onThinking: () => { $("#loadingText").textContent = "Working through it…"; },
-      onText: (chunk) => {
-        if (!$("#loading").hidden) $("#loading").hidden = true; // first text arrived
-        full += chunk;
-        elExp.innerHTML = renderMarkdown(full);
-      },
-    });
-
-    if (!full.trim()) {
-      showError("Hmm, I didn't get a response. Please try again.");
-    } else {
-      state.lastText = full;
-      $("#resultActions").hidden = false;
-    }
-  } catch (err) {
-    $("#loading").hidden = true;
-    showError(friendlyError(err));
-  } finally {
-    state.busy = false;
-    $("#explainBtn").disabled = !state.base64;
-  }
-}
-
-async function streamMessage(body, { onText, onThinking }) {
-  const res = await fetch(API_URL, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": getKey(),
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!res.ok || !res.body) {
-    let message = `Request failed (${res.status}).`;
-    try {
-      const data = await res.json();
-      if (data?.error?.message) message = data.error.message;
-    } catch { /* keep default */ }
-    throw new ApiError(res.status, message);
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    let nl;
-    while ((nl = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, nl).trim();
-      buffer = buffer.slice(nl + 1);
-      if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (!payload) continue;
-
-      let evt;
-      try { evt = JSON.parse(payload); } catch { continue; }
-
-      if (evt.type === "content_block_start" && evt.content_block?.type === "thinking") {
-        onThinking?.();
-      } else if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
-        onText(evt.delta.text);
-      } else if (evt.type === "error") {
-        throw new ApiError(0, evt.error?.message || "The connection had a problem. Please try again.");
-      }
-    }
-  }
-}
-
-function friendlyError(err) {
-  const status = err instanceof ApiError ? err.status : null;
-  if (status === 401) {
-    return `Your API key was rejected. <a href="#" id="errKeyLink">Update it in settings</a> and try again.`;
-  }
-  if (status === 429) {
-    return "You've hit Anthropic's rate limit. Wait a moment and try again.";
-  }
-  if (status === 400) {
-    return `Anthropic couldn't process the request: ${err.message}`;
-  }
-  if (status >= 500) {
-    return "Anthropic's service had a hiccup. Please try again in a minute.";
-  }
-  if (err instanceof TypeError) {
-    return "Couldn't reach Anthropic. Check your internet connection and try again.";
-  }
-  return err.message || "Something went wrong. Please try again.";
-}
-
-// ---- Events --------------------------------------------------
-function wireEvents() {
-  // Image inputs
-  $("#cameraBtn").addEventListener("click", () => $("#cameraInput").click());
-  $("#chooseBtn").addEventListener("click", () => $("#fileInput").click());
-  $("#cameraInput").addEventListener("change", (e) => handleFile(e.target.files[0]));
-  $("#fileInput").addEventListener("change", (e) => handleFile(e.target.files[0]));
-  $("#removeImg").addEventListener("click", clearImage);
-
-  // Drag & drop
-  const dz = $("#dropZone");
-  ["dragenter", "dragover"].forEach((ev) =>
-    dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("dragover"); }));
-  ["dragleave", "drop"].forEach((ev) =>
-    dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("dragover"); }));
-  dz.addEventListener("drop", (e) => handleFile(e.dataTransfer.files[0]));
-  dz.addEventListener("keydown", (e) => {
-    if ((e.key === "Enter" || e.key === " ") && $("#dzPreview").hidden) {
-      e.preventDefault();
-      $("#fileInput").click();
-    }
-  });
-
-  // Grade chips
-  $("#gradeChips").addEventListener("click", (e) => {
-    const chip = e.target.closest(".chip");
-    if (!chip) return;
-    state.gradeId = chip.dataset.grade;
-    localStorage.setItem(GRADE_STORAGE, state.gradeId);
-    $("#gradeChips").querySelectorAll(".chip").forEach((c) =>
-      c.classList.toggle("selected", c.dataset.grade === state.gradeId));
-  });
-
-  // Explain
-  $("#explainBtn").addEventListener("click", explain);
-
-  // Result actions
-  $("#copyBtn").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(state.lastText || "");
-      const btn = $("#copyBtn");
-      const old = btn.textContent;
-      btn.textContent = "✓ Copied";
-      setTimeout(() => (btn.textContent = old), 1500);
-    } catch { /* clipboard blocked; ignore */ }
-  });
-  $("#newBtn").addEventListener("click", () => {
-    clearImage();
-    $("#contextInput").value = "";
-    resetResult();
-    $("#result").hidden = true;
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
-
-  // Settings dialog
-  $("#settingsBtn").addEventListener("click", openKeyDialog);
-  $("#saveKeyBtn").addEventListener("click", () => {
-    const key = $("#keyInput").value.trim();
-    if (!key) { setKeyHint("Please paste a key, or press Cancel.", "bad"); return; }
-    if (!key.startsWith("sk-ant-")) { setKeyHint("That doesn't look like an Anthropic key (they start with sk-ant-).", "bad"); return; }
-    localStorage.setItem(KEY_STORAGE, key);
-    $("#keyDialog").close();
-  });
-  $("#cancelKeyBtn").addEventListener("click", () => $("#keyDialog").close());
-  $("#keyInput").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); $("#saveKeyBtn").click(); }
-  });
-  $("#clearKeyBtn").addEventListener("click", () => {
-    localStorage.removeItem(KEY_STORAGE);
-    $("#keyInput").value = "";
-    setKeyHint("Saved key removed from this browser.", "ok");
-  });
-
-  // Re-open settings from an error link (delegated)
-  $("#errorBox").addEventListener("click", (e) => {
-    if (e.target.id === "errKeyLink") { e.preventDefault(); openKeyDialog(); }
-  });
+  getWorker().postMessage({ type: "run", imageUrl: state.imageUrl, prompt });
 }
 
 // ---- PWA: install prompt + service worker -------------------
@@ -406,7 +268,6 @@ function setupPWA() {
   const installBtn = $("#installBtn");
   let deferredPrompt = null;
 
-  // Android / desktop Chrome & Edge fire this; we show our own button.
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredPrompt = e;
@@ -421,12 +282,10 @@ function setupPWA() {
       deferredPrompt = null;
       installBtn.hidden = true;
     } else {
-      // iOS Safari (and others) have no install API — show the manual steps.
       alert("To install:\n\n1. Tap the Share button\n2. Choose “Add to Home Screen”\n\nThe app icon will appear on your phone.");
     }
   });
 
-  // iOS gives no beforeinstallprompt — show the button (with manual steps) when not already installed.
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const installed = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
   if (isIOS && !installed) installBtn.hidden = false;
@@ -436,12 +295,71 @@ function setupPWA() {
   }
 }
 
+// ---- Events --------------------------------------------------
+function wireEvents() {
+  $("#cameraBtn").addEventListener("click", () => $("#cameraInput").click());
+  $("#chooseBtn").addEventListener("click", () => $("#fileInput").click());
+  $("#cameraInput").addEventListener("change", (e) => handleFile(e.target.files[0]));
+  $("#fileInput").addEventListener("change", (e) => handleFile(e.target.files[0]));
+  $("#removeImg").addEventListener("click", clearImage);
+
+  const dz = $("#dropZone");
+  ["dragenter", "dragover"].forEach((ev) =>
+    dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) =>
+    dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("dragover"); }));
+  dz.addEventListener("drop", (e) => handleFile(e.dataTransfer.files[0]));
+  dz.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && $("#dzPreview").hidden) {
+      e.preventDefault();
+      $("#fileInput").click();
+    }
+  });
+
+  $("#gradeChips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    state.gradeId = chip.dataset.grade;
+    localStorage.setItem(GRADE_STORAGE, state.gradeId);
+    $("#gradeChips").querySelectorAll(".chip").forEach((c) =>
+      c.classList.toggle("selected", c.dataset.grade === state.gradeId));
+  });
+
+  $("#explainBtn").addEventListener("click", explain);
+
+  $("#copyBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(state.full || "");
+      const btn = $("#copyBtn");
+      const old = btn.textContent;
+      btn.textContent = "✓ Copied";
+      setTimeout(() => (btn.textContent = old), 1500);
+    } catch { /* clipboard blocked; ignore */ }
+  });
+  $("#newBtn").addEventListener("click", () => {
+    clearImage();
+    $("#contextInput").value = "";
+    resetResult();
+    $("#result").hidden = true;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  // About dialog
+  $("#aboutBtn").addEventListener("click", () => {
+    if (!hasWebGPU()) $("#modelStatus").textContent = "Model status: WebGPU not supported on this device.";
+    $("#aboutDialog").showModal();
+  });
+  $("#closeAboutBtn").addEventListener("click", () => $("#aboutDialog").close());
+}
+
 // ---- Init ----------------------------------------------------
 function init() {
   renderGrades();
   wireEvents();
   setupPWA();
-  if (!getKey()) openKeyDialog(); // first-run setup
+  if (!hasWebGPU()) {
+    $("#modelStatus").textContent = "Model status: WebGPU not supported on this device.";
+  }
 }
 
 document.addEventListener("DOMContentLoaded", init);

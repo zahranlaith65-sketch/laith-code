@@ -1,11 +1,12 @@
 /* Service worker for Homework Helper — offline app shell + faster loads.
    Network requests to the Claude API (POST / cross-origin) are never cached. */
-const CACHE = "homework-helper-v1";
+const CACHE = "homework-helper-v2";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./vlm-worker.js",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
