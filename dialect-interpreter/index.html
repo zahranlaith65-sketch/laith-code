@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Bridge — real-time dialect interpreter for high-stakes moments</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0f2540" />
+  <meta name="description" content="Two-way voice interpreter with dialect awareness, built for medical, legal, and emergency conversations where getting it right matters." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bridge" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ===== Header ===== -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="logo" aria-label="Bridge">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="#e8893d" d="M5 4h9a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H8l-3 3z"/><path fill="#2f9c8b" d="M19 9h-7a3 3 0 0 0-3 3v3a3 3 0 0 0 3 3h4l3 3v-3a3 3 0 0 0 3-3v-3a3 3 0 0 0-3-3z"/></svg>
+        </span>
+        <span class="logo-text">Bridge</span>
+      </a>
+      <div class="header-actions">
+        <button id="installBtn" class="btn btn-ghost install-btn" type="button" hidden>⬇️ Install</button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="Settings" aria-label="Settings">⚙️</button>
+        <button id="aboutBtn" class="icon-btn" type="button" title="About" aria-label="About">ℹ️</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container app">
+    <!-- ===== Setup bar ===== -->
+    <section class="setup" aria-label="Conversation setup">
+      <div class="setup-row">
+        <label class="setup-field">
+          <span class="setup-label">Setting</span>
+          <select id="domainSelect" class="select">
+            <option value="general">General</option>
+            <option value="medical">Medical / clinical</option>
+            <option value="legal">Legal / immigration</option>
+            <option value="emergency">Emergency / first response</option>
+            <option value="financial">Financial / banking</option>
+          </select>
+        </label>
+        <div class="pills">
+          <button type="button" class="engine-pill plan-pill" id="planPill" title="Your plan">Free</button>
+          <div class="engine-pill" id="enginePill" title="Translation engine">Free engine</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Person A controls (top) ===== -->
+    <section class="speaker speaker-a" aria-label="Person A">
+      <div class="speaker-head">
+        <span class="who-dot who-a"></span>
+        <select id="langA" class="select lang-select" aria-label="Person A language"></select>
+      </div>
+      <button id="micA" class="mic-btn mic-a" type="button">
+        <span class="mic-glyph" aria-hidden="true">🎙️</span>
+        <span class="mic-label">Tap &amp; speak</span>
+      </button>
+      <div id="interimA" class="interim" hidden></div>
+    </section>
+
+    <!-- ===== Conversation transcript ===== -->
+    <section class="convo" aria-label="Conversation" aria-live="polite">
+      <div id="emptyState" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">💬</div>
+        <p class="empty-title">Ready to interpret</p>
+        <p class="empty-text">Pick each person's language above and below, then tap a microphone to speak. The translation is shown and read aloud for the other person.</p>
+      </div>
+      <div id="thread" class="thread"></div>
+    </section>
+
+    <!-- ===== Person B controls (bottom) ===== -->
+    <section class="speaker speaker-b" aria-label="Person B">
+      <div id="interimB" class="interim" hidden></div>
+      <button id="micB" class="mic-btn mic-b" type="button">
+        <span class="mic-glyph" aria-hidden="true">🎙️</span>
+        <span class="mic-label">Tap &amp; speak</span>
+      </button>
+      <div class="speaker-head">
+        <span class="who-dot who-b"></span>
+        <select id="langB" class="select lang-select" aria-label="Person B language"></select>
+      </div>
+    </section>
+
+    <!-- ===== Footer actions ===== -->
+    <div class="thread-actions">
+      <button type="button" class="btn btn-ghost btn-sm" id="swapBtn" title="Swap the two languages">⇅ Swap</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="exportBtn">⬇️ Save transcript</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="clearBtn">🗑️ Clear</button>
+    </div>
+
+    <p class="disclaimer" id="disclaimer">
+      ⚠️ <strong>Assistive tool — not a certified interpreter.</strong>
+      Machine translation can be wrong, especially with dialect, idioms, numbers, and medication or legal terms.
+      For consent, diagnosis, legal rights, or any binding decision, use a qualified human interpreter and confirm understanding both ways.
+    </p>
+  </main>
+
+  <!-- ===== Paywall / pricing dialog ===== -->
+  <dialog id="paywallDialog" class="dialog">
+    <div class="dialog-inner">
+      <div id="paywallReason" class="paywall-reason" hidden></div>
+      <div class="plan-card">
+        <div class="plan-eyebrow">Bridge Pro</div>
+        <div class="plan-price"><span class="plan-amount">$20</span><span class="plan-period">/ month</span></div>
+        <p class="plan-tagline">Everything you need when getting it right really matters.</p>
+        <ul class="plan-features">
+          <li>♾️ <strong>Unlimited</strong> interpretations</li>
+          <li>🗣️ <strong>Dialect-faithful AI engine</strong> — 40+ languages &amp; dialects</li>
+          <li>🔊 Natural read-aloud voices, replay &amp; slow-down</li>
+          <li>📑 Save &amp; export full transcripts</li>
+          <li>🩺 Medical, legal &amp; emergency context modes</li>
+        </ul>
+        <button type="button" class="btn btn-primary btn-block" id="subscribeBtn">Subscribe — $20/month</button>
+        <button type="button" class="btn btn-ghost btn-block btn-sm" id="restoreBtn">I’ve already subscribed</button>
+        <p class="plan-fine">Cancel anytime. Secure checkout. Not a substitute for a certified interpreter.</p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="closePaywallBtn">Maybe later</button>
+        <div class="spacer"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ===== Settings dialog ===== -->
+  <dialog id="settingsDialog" class="dialog">
+    <div class="dialog-inner">
+      <h2 class="dialog-title">Settings</h2>
+
+      <h3 class="settings-h">Translation engine</h3>
+      <p class="dialog-text">
+        By default Bridge uses a free public translation service — no setup, works right away, but it does not
+        understand specific dialects and quality varies.
+      </p>
+      <p class="dialog-text">
+        For <strong>dialect-faithful</strong>, context-aware interpreting, add a Claude API key. Your key is stored only
+        in this browser and is sent directly to Anthropic — it never touches any other server.
+      </p>
+      <div id="proNote" class="pro-note" hidden></div>
+      <label class="field-label" for="apiKeyInput">Claude API key <span class="muted">(optional — for the dialect engine)</span></label>
+      <input id="apiKeyInput" class="text-input" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="clearKeyBtn">Remove key</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-primary" id="saveSettingsBtn">Save</button>
+      </div>
+
+      <h3 class="settings-h">Speech</h3>
+      <label class="check-row">
+        <input type="checkbox" id="autoSpeak" checked />
+        <span>Read translations aloud automatically</span>
+      </label>
+      <label class="field-label" for="rateRange">Speaking speed</label>
+      <input id="rateRange" type="range" min="0.6" max="1.1" step="0.05" value="0.95" class="range" />
+    </div>
+  </dialog>
+
+  <!-- ===== About dialog ===== -->
+  <dialog id="aboutDialog" class="dialog">
+    <div class="dialog-inner">
+      <h2 class="dialog-title">About Bridge</h2>
+      <p class="dialog-text">
+        Bridge is a two-way voice interpreter for the moments where understanding each other really matters —
+        a clinic visit, an emergency room, a legal intake, a benefits interview.
+      </p>
+      <ul class="dialog-steps">
+        <li>Set each person's language and dialect, then tap the nearest microphone and speak one sentence at a time.</li>
+        <li>What you said is transcribed, translated, shown on screen, and read aloud for the other person.</li>
+        <li>Low-confidence speech and messages with numbers are flagged so you can <strong>confirm before relying on them</strong>.</li>
+        <li>Speech recognition and translation need an internet connection. Nothing is stored on a server; the transcript lives only in this browser until you clear it.</li>
+        <li><strong>Bridge Pro ($20/month)</strong> unlocks unlimited interpretations and the dialect-faithful AI engine. New users get a 7-day free trial, then 5 free interpretations a day.</li>
+      </ul>
+      <div id="compatNote" class="model-status"></div>
+      <div class="dialog-actions">
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-primary" id="closeAboutBtn">Got it</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ===== Toast ===== -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

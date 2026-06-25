@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Keepsake — Receipt & Warranty Tracker</title>
+  <meta name="description" content="Store receipts, track warranty expiry dates, and never miss a return window. Runs entirely on your device." />
+  <meta name="theme-color" content="#0f2540" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="logo" aria-label="Keepsake">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22">
+            <path fill="#e8893d" d="M6 2h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/>
+            <path fill="#2f9c8b" d="M9 12l2 2 4-4 1.4 1.4L11 17l-3.4-3.4z"/>
+          </svg>
+        </span>
+        <span class="logo-text">Keepsake</span>
+      </a>
+      <div class="header-actions">
+        <button id="exportBtn" class="icon-btn" type="button" title="Export backup" aria-label="Export backup">⬇️</button>
+        <button id="importBtn" class="icon-btn" type="button" title="Import backup" aria-label="Import backup">⬆️</button>
+        <input id="importFile" type="file" accept="application/json" hidden />
+        <button id="addBtn" class="btn btn-primary" type="button">+ Add item</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container app">
+    <!-- ===== Stats ===== -->
+    <section class="stats" aria-label="Summary">
+      <div class="stat-card">
+        <div class="stat-value" id="statTotal">0</div>
+        <div class="stat-label">Items tracked</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statActive">0</div>
+        <div class="stat-label">Active warranties</div>
+      </div>
+      <div class="stat-card warn">
+        <div class="stat-value" id="statExpiring">0</div>
+        <div class="stat-label">Expiring ≤ 30 days</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statSpent">$0</div>
+        <div class="stat-label">Total spent</div>
+      </div>
+    </section>
+
+    <!-- ===== Controls ===== -->
+    <section class="controls">
+      <input id="search" class="input search" type="search" placeholder="Search name, store, category…" />
+      <select id="filterStatus" class="select">
+        <option value="all">All statuses</option>
+        <option value="active">Active</option>
+        <option value="expiring">Expiring soon</option>
+        <option value="expired">Expired</option>
+        <option value="none">No warranty</option>
+      </select>
+      <select id="sortBy" class="select">
+        <option value="expiry">Sort: Warranty ending soonest</option>
+        <option value="recent">Sort: Recently purchased</option>
+        <option value="name">Sort: Name (A–Z)</option>
+        <option value="price">Sort: Price (high–low)</option>
+      </select>
+    </section>
+
+    <!-- ===== List ===== -->
+    <section id="list" class="list" aria-label="Tracked items"></section>
+
+    <div id="emptyState" class="empty" hidden>
+      <div class="empty-icon">🧾</div>
+      <h2>No items yet</h2>
+      <p>Add your first receipt to start tracking warranties and return windows.</p>
+      <button class="btn btn-primary" type="button" onclick="document.getElementById('addBtn').click()">+ Add item</button>
+    </div>
+  </main>
+
+  <!-- ===== Add / Edit dialog ===== -->
+  <dialog id="itemDialog" class="dialog">
+    <form id="itemForm" method="dialog">
+      <div class="dialog-head">
+        <h2 id="dialogTitle">Add item</h2>
+        <button type="button" class="icon-btn" id="closeDialog" aria-label="Close">✕</button>
+      </div>
+
+      <div class="dialog-body">
+        <label class="field">
+          <span>Item name *</span>
+          <input name="name" class="input" required placeholder="e.g. Samsung TV 55&quot;" />
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Store / retailer</span>
+            <input name="store" class="input" placeholder="e.g. Best Buy" />
+          </label>
+          <label class="field">
+            <span>Category</span>
+            <input name="category" class="input" list="catList" placeholder="e.g. Electronics" />
+            <datalist id="catList">
+              <option>Electronics</option><option>Appliances</option>
+              <option>Furniture</option><option>Tools</option>
+              <option>Clothing</option><option>Vehicle</option><option>Other</option>
+            </datalist>
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Purchase date *</span>
+            <input name="purchaseDate" class="input" type="date" required />
+          </label>
+          <label class="field">
+            <span>Price</span>
+            <input name="price" class="input" type="number" min="0" step="0.01" placeholder="0.00" />
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Warranty length</span>
+            <input name="warrantyAmount" class="input" type="number" min="0" step="1" placeholder="e.g. 12" />
+          </label>
+          <label class="field">
+            <span>Unit</span>
+            <select name="warrantyUnit" class="select">
+              <option value="months">Months</option>
+              <option value="years">Years</option>
+              <option value="days">Days</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Return window (days, optional)</span>
+          <input name="returnDays" class="input" type="number" min="0" step="1" placeholder="e.g. 30" />
+        </label>
+
+        <label class="field">
+          <span>Receipt photo</span>
+          <input name="photo" id="photoInput" class="input" type="file" accept="image/*" />
+          <div id="photoPreview" class="photo-preview" hidden>
+            <img id="photoPreviewImg" alt="Receipt preview" />
+            <button type="button" id="removePhoto" class="btn btn-ghost btn-sm">Remove photo</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Notes</span>
+          <textarea name="notes" class="input" rows="2" placeholder="Serial number, model, where the receipt is filed…"></textarea>
+        </label>
+      </div>
+
+      <div class="dialog-foot">
+        <button type="button" class="btn btn-ghost" id="cancelBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===== Photo viewer ===== -->
+  <dialog id="photoDialog" class="dialog photo-dialog">
+    <button type="button" class="icon-btn photo-close" id="closePhoto" aria-label="Close">✕</button>
+    <img id="fullPhoto" alt="Receipt" />
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="container">
+      Everything stays on this device — nothing is uploaded.
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
